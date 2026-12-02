@@ -4,6 +4,7 @@ import http from "http";
 import crypto from "crypto";
 import path from "path";
 import fs from "fs";
+import net from "net";
 import { createServer as createViteServer } from "vite";
 import { initializeApp as initFirebaseApp, getApps as getFirebaseApps } from "firebase/app";
 import {
@@ -12,6 +13,11 @@ import {
   getDocFromServer,
   setDoc,
   runTransaction,
+  collection,
+  getDocs,
+  limit,
+  query,
+  where,
   type Firestore,
 } from "firebase/firestore";
 import { initializeApp as initAdminApp, getApps as getAdminApps, getApp as getAdminApp } from "firebase-admin/app";
@@ -99,6 +105,7 @@ interface VisitsData {
   dailyVisits: Record<string, number>; // "YYYY-MM-DD" -> count
   uniqueVisitors: string[]; // hashed/stored visitor IDs
   unlockStats: UnlockMetricsPayload;
+  countryVisits: Record<string, number>; // "AR" -> count
   lastUpdated: string;
 }
 
@@ -118,6 +125,7 @@ let visitsState: VisitsData = {
     paypalClicks: 0,
     lastUpdated: new Date().toISOString(),
   },
+  countryVisits: {},
   lastUpdated: new Date().toISOString(),
 };
 
@@ -130,6 +138,15 @@ try {
     const raw = fs.readFileSync(VISITS_FILE, "utf-8");
     const parsed = JSON.parse(raw);
     const rawUnlock = parsed.unlockStats || {};
+    const rawCountries: Record<string, number> = {};
+    if (parsed.countryVisits && typeof parsed.countryVisits === "object") {
+      for (const [k, v] of Object.entries(parsed.countryVisits)) {
+        const code = String(k).trim().toUpperCase();
+        if (/^[A-Z]{2}$/.test(code) && typeof v === "number" && Number.isFinite(v) && v > 0) {
+          rawCountries[code] = Math.trunc(v);
+        }
+      }
+    }
     visitsState = {
       totalVisits: typeof parsed.totalVisits === "number" ? parsed.totalVisits : 0,
       totalConsultations: typeof parsed.totalConsultations === "number" ? parsed.totalConsultations : 0,
@@ -141,6 +158,7 @@ try {
         paypalClicks: typeof rawUnlock.paypalClicks === "number" ? rawUnlock.paypalClicks : 0,
         lastUpdated: typeof rawUnlock.lastUpdated === "string" ? rawUnlock.lastUpdated : (parsed.lastUpdated || new Date().toISOString()),
       },
+      countryVisits: rawCountries,
       lastUpdated: parsed.lastUpdated || new Date().toISOString(),
     };
   } else {
@@ -442,10 +460,212 @@ async function getAuthoritativeUnlockStats(): Promise<UnlockMetricsPayload> {
   };
 }
 
+const REGION_NAMES_ES =
+  typeof Intl !== "undefined" && typeof Intl.DisplayNames === "function"
+    ? new Intl.DisplayNames(["es"], { type: "region" })
+    : null;
+
+const COUNTRY_NAME_FALLBACK_ES: Record<string, string> = {
+  AR: "Argentina",
+  ES: "España",
+  MX: "México",
+  CO: "Colombia",
+  CL: "Chile",
+  PE: "Perú",
+  UY: "Uruguay",
+  PY: "Paraguay",
+  BO: "Bolivia",
+  EC: "Ecuador",
+  VE: "Venezuela",
+  BR: "Brasil",
+  US: "Estados Unidos",
+  CA: "Canadá",
+  GB: "Reino Unido",
+  FR: "Francia",
+  IT: "Italia",
+  DE: "Alemania",
+  PT: "Portugal",
+};
+
+function getCountryNameEs(code: string): string {
+  const upper = code.toUpperCase();
+  if (COUNTRY_NAME_FALLBACK_ES[upper]) return COUNTRY_NAME_FALLBACK_ES[upper];
+  try {
+    const resolved = REGION_NAMES_ES?.of(upper);
+    if (resolved && resolved !== upper) return resolved;
+  } catch {
+    // ignore
+  }
+  return upper;
+}
+
+function normalizeCountryCode(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const code = raw.trim().toUpperCase();
+  if (!/^[A-Z]{2}$/.test(code)) return null;
+  if (code === "ZZ" || code === "XX" || code === "T1") return null;
+  return code;
+}
+
+function isPublicRoutableIp(ip: string): boolean {
+  const family = net.isIP(ip);
+  if (!family) return false;
+  if (family === 4) {
+    const parts = ip.split(".").map(Number);
+    if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) {
+      return false;
+    }
+    const [a, b] = parts;
+    if (a === 0 || a === 10 || a === 127) return false;
+    if (a === 169 && b === 254) return false;
+    if (a === 172 && b >= 16 && b <= 31) return false;
+    if (a === 192 && b === 168) return false;
+    if (a === 100 && b >= 64 && b <= 127) return false;
+    if (a >= 224) return false;
+    return true;
+  }
+  const lower = ip.toLowerCase();
+  if (lower === "::" || lower === "::1" || lower.startsWith("fe80:") || lower.startsWith("fc") || lower.startsWith("fd")) {
+    return false;
+  }
+  return true;
+}
+
+const ipCountryCache = new Map<string, { code: string | null; expiresAt: number }>();
+
+async function detectRequestCountryCode(req: express.Request): Promise<string | null> {
+  const headerCandidates = [
+    req.headers["x-appengine-country"],
+    req.headers["cf-ipcountry"],
+    req.headers["x-vercel-ip-country"],
+    req.headers["cloudfront-viewer-country"],
+    req.headers["x-country-code"],
+    req.headers["fastly-client-ip-country"],
+  ];
+  for (const val of headerCandidates) {
+    const first = Array.isArray(val) ? val[0] : val;
+    const code = normalizeCountryCode(first);
+    if (code) return code;
+  }
+
+  const gfeGeo = req.headers["x-client-geo-location"];
+  if (typeof gfeGeo === "string" && gfeGeo.trim()) {
+    const prefix = gfeGeo.split(",")[0]?.trim();
+    const code = normalizeCountryCode(prefix);
+    if (code) return code;
+  }
+
+  const forwarded = req.headers["x-forwarded-for"];
+  const rawIpSource =
+    (typeof forwarded === "string" ? forwarded.split(",")[0] : Array.isArray(forwarded) ? forwarded[0] : "") ||
+    req.socket.remoteAddress ||
+    "";
+  const cleanedIp = rawIpSource.trim().replace(/^::ffff:/i, "");
+  if (!isPublicRoutableIp(cleanedIp)) {
+    return null;
+  }
+
+  const ipHash = crypto.createHash("sha256").update(cleanedIp).digest("hex");
+  const now = Date.now();
+  const cached = ipCountryCache.get(ipHash);
+  if (cached && now < cached.expiresAt) {
+    return cached.code;
+  }
+
+  try {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 1400);
+    const resp = await fetch(`https://api.country.is/${encodeURIComponent(cleanedIp)}`, {
+      signal: controller.signal,
+      headers: { Accept: "application/json" },
+    });
+    clearTimeout(timeout);
+    if (resp.ok) {
+      const json = (await resp.json()) as { country?: string };
+      const code = normalizeCountryCode(json?.country);
+      if (ipCountryCache.size > 5000) {
+        ipCountryCache.clear();
+      }
+      ipCountryCache.set(ipHash, { code, expiresAt: now + 24 * 60 * 60 * 1000 });
+      return code;
+    }
+  } catch {
+    // Non-blocking fallback
+  }
+
+  ipCountryCache.set(ipHash, { code: null, expiresAt: now + 10 * 60 * 1000 });
+  return null;
+}
+
+async function recordCountryVisit(countryCode: string | null) {
+  if (!countryCode || !/^[A-Z]{2}$/.test(countryCode)) return;
+  const nowIso = new Date().toISOString();
+  visitsState.countryVisits[countryCode] = (visitsState.countryVisits[countryCode] || 0) + 1;
+  saveVisitsData();
+
+  if (firestoreDb) {
+    try {
+      const db = firestoreDb;
+      const countryRef = doc(db, "country_metrics", countryCode);
+      await runTransaction(db, async (tx) => {
+        const snap = await tx.get(countryRef);
+        if (!snap.exists()) {
+          tx.set(countryRef, {
+            countryCode,
+            visits: 1,
+            lastUpdated: nowIso,
+          });
+        } else {
+          const prev = Math.trunc(Number(snap.data().visits) || 0);
+          tx.update(countryRef, {
+            visits: prev + 1,
+            lastUpdated: nowIso,
+          });
+        }
+      });
+    } catch (e) {
+      console.warn(`Could not increment country_metrics/${countryCode} in Firestore:`, e);
+    }
+  }
+}
+
+async function getAuthoritativeCountryVisits(): Promise<Array<{ code: string; name: string; visits: number }>> {
+  const merged: Record<string, number> = { ...(visitsState.countryVisits || {}) };
+  if (firestoreDb) {
+    try {
+      const q = query(collection(firestoreDb, "country_metrics"), where("visits", ">=", 1), limit(150));
+      const snap = await getDocs(q);
+      snap.forEach((docSnap) => {
+        const d = docSnap.data();
+        const code = normalizeCountryCode(d.countryCode || docSnap.id);
+        const count = Math.trunc(Number(d.visits) || 0);
+        if (code && count > 0) {
+          merged[code] = Math.max(merged[code] || 0, count);
+        }
+      });
+      visitsState.countryVisits = merged;
+    } catch (e) {
+      console.warn("Firestore country_metrics list failed, using fallback:", e);
+    }
+  }
+
+  return Object.entries(merged)
+    .filter(([code, visits]) => /^[A-Z]{2}$/.test(code) && visits > 0)
+    .map(([code, visits]) => ({
+      code,
+      name: getCountryNameEs(code),
+      visits,
+    }))
+    .sort((a, b) => b.visits - a.visits || a.name.localeCompare(b.name));
+}
+
 async function getAuthoritativeVisitsStats() {
   const todayKey = getTodayKey();
   const onlineVisitors = pruneOnlineVisitors();
-  const unlockStats = await getAuthoritativeUnlockStats();
+  const [unlockStats, countryVisits] = await Promise.all([
+    getAuthoritativeUnlockStats(),
+    getAuthoritativeCountryVisits(),
+  ]);
   if (firestoreDb) {
     try {
       const data = await ensureMetricsDoc();
@@ -461,6 +681,7 @@ async function getAuthoritativeVisitsStats() {
           uniqueVisitorsCount: data.uniqueVisitorsCount,
           onlineVisitors,
           unlockStats,
+          countryVisits,
           lastUpdated: data.lastUpdated,
         };
       }
@@ -477,6 +698,7 @@ async function getAuthoritativeVisitsStats() {
     uniqueVisitorsCount: visitsState.uniqueVisitors.length,
     onlineVisitors,
     unlockStats,
+    countryVisits,
     lastUpdated: visitsState.lastUpdated,
   };
 }
@@ -569,12 +791,21 @@ app.post("/api/visits/hit", async (req, res) => {
   const shouldCountSession = isNewSession !== false;
 
   if (!isExcluded && shouldCountSession) {
+    const detectedCountry = await detectRequestCountryCode(req);
+    await recordCountryVisit(detectedCountry);
+
     try {
       const firestoreResult = await recordVisitInFirestore(visitorId);
       if (firestoreResult) {
+        const [unlockStats, countryVisits] = await Promise.all([
+          getAuthoritativeUnlockStats(),
+          getAuthoritativeCountryVisits(),
+        ]);
         return res.json({
           ...firestoreResult,
           onlineVisitors,
+          unlockStats,
+          countryVisits,
           excluded: false,
         });
       }

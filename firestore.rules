@@ -78,6 +78,27 @@ service cloud.firestore {
       && data.lastUpdated is string && data.lastUpdated.size() >= 10 && data.lastUpdated.size() <= 64;
     }
 
+    function isValidCountryCode(code) {
+      return code is string && code.size() == 2 && code.matches('^[A-Z]{2}$');
+    }
+
+    function isValidCountryMetric(data, countryCode) {
+      return data.keys().hasAll([
+        'countryCode',
+        'visits',
+        'lastUpdated'
+      ])
+      && data.keys().hasOnly([
+        'countryCode',
+        'visits',
+        'lastUpdated'
+      ])
+      && isValidCountryCode(data.countryCode)
+      && data.countryCode == countryCode
+      && data.visits is int && data.visits >= 1
+      && data.lastUpdated is string && data.lastUpdated.size() >= 10 && data.lastUpdated.size() <= 64;
+    }
+
     function isValidUniqueVisitor(data, visitorId) {
       return data.keys().hasAll(['visitorId', 'firstSeenAt'])
         && data.keys().hasOnly(['visitorId', 'firstSeenAt'])
@@ -210,6 +231,21 @@ service cloud.firestore {
             && incoming().paypalClicks == existing().paypalClicks + 1
           )
         );
+      allow delete: if false;
+    }
+
+    // Aggregated country visit counters (no PII; strictly +1 monotonic updates)
+    match /country_metrics/{countryCode} {
+      allow get: if isValidCountryCode(countryCode);
+      allow list: if resource.data.visits >= 1;
+      allow create: if isValidCountryCode(countryCode)
+        && !exists(/databases/$(database)/documents/country_metrics/$(countryCode))
+        && isValidCountryMetric(incoming(), countryCode)
+        && incoming().visits == 1;
+      allow update: if isValidCountryCode(countryCode)
+        && isValidCountryMetric(incoming(), countryCode)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['visits', 'lastUpdated'])
+        && incoming().visits == existing().visits + 1;
       allow delete: if false;
     }
 

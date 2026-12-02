@@ -44,6 +44,12 @@ export interface UnlockStats {
   lastUpdated?: string;
 }
 
+export interface CountryVisitItem {
+  code: string;
+  name: string;
+  visits: number;
+}
+
 export interface VisitsStats {
   totalVisits: number;
   todayVisits: number;
@@ -51,6 +57,7 @@ export interface VisitsStats {
   uniqueVisitorsCount: number;
   onlineVisitors?: number;
   unlockStats?: UnlockStats;
+  countryVisits?: CountryVisitItem[];
   lastUpdated?: string;
 }
 

@@ -12,6 +12,7 @@ import { AdminConfigModal } from "./AdminConfigModal";
 import { AdminUnlockModal } from "./AdminUnlockModal";
 import { FeedbackModal } from "./FeedbackModal";
 import { PWAInstallButton } from "./PWAInstallButton";
+import { CountryVisitsCard } from "./CountryVisitsCard";
 
 interface AtmosphereControlsProps {
   fogOn: boolean;
@@ -367,8 +368,8 @@ export const AtmosphereControls: React.FC<AtmosphereControlsProps> = ({
 
       {/* Live Real-Time Visitor Counter Modal */}
       {showVisitsModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-fade-in">
-          <div className="relative w-full max-w-md bg-[#0e0a18] border border-purple-500/40 rounded-2xl p-6 text-purple-100 shadow-2xl space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-fade-in overflow-y-auto">
+          <div className="relative w-full max-w-md max-h-[90vh] overflow-y-auto bg-[#0e0a18] border border-purple-500/40 rounded-2xl p-6 text-purple-100 shadow-2xl space-y-4">
             <button
               onClick={() => setShowVisitsModal(false)}
               className="absolute top-4 right-4 p-1.5 rounded-full bg-purple-950 text-purple-300 hover:bg-purple-900 transition cursor-pointer"
@@ -477,6 +478,12 @@ export const AtmosphereControls: React.FC<AtmosphereControlsProps> = ({
                     </div>
                   </div>
                 </div>
+
+                <CountryVisitsCard
+                  countries={visitsStats?.countryVisits}
+                  locale={locale}
+                  compact
+                />
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <button

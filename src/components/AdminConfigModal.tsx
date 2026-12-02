@@ -21,6 +21,7 @@ import { audio } from "../lib/audio";
 import { useLanguage } from "../context/LanguageContext";
 import { triggerHaptic, HAPTIC_PATTERNS } from "../lib/haptics";
 import { VisitsStats } from "../types";
+import { CountryVisitsCard } from "./CountryVisitsCard";
 import {
   deauthorizeAdmin,
   getAdminAuthHeaders,
@@ -535,6 +536,11 @@ export const AdminConfigModal: React.FC<AdminConfigModalProps> = ({
               </div>
             </div>
           </div>
+
+          <CountryVisitsCard
+            countries={visitsStats?.countryVisits}
+            locale={language === "en" ? "en-US" : "es-AR"}
+          />
 
           {/* Section 3: Global Monetization (Mercado Pago + Private Readings) */}
           <form

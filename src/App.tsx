@@ -178,6 +178,10 @@ export default function App() {
         totalConsultations: incomingConsultations > 0 ? incomingConsultations : prev.totalConsultations,
         uniqueVisitorsCount: incomingUniques > 0 ? incomingUniques : prev.uniqueVisitorsCount,
         onlineVisitors: incomingOnline,
+        unlockStats: incoming.unlockStats ?? prev.unlockStats,
+        countryVisits: Array.isArray(incoming.countryVisits)
+          ? incoming.countryVisits
+          : prev.countryVisits,
         lastUpdated: incoming.lastUpdated || new Date().toISOString(),
       };
       try {

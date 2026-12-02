@@ -226,6 +226,35 @@
         "paypalClicks",
         "lastUpdated"
       ]
+    },
+    "CountryMetric": {
+      "title": "CountryMetric",
+      "description": "Aggregated visit count per ISO-3166-1 alpha-2 country code (contains no PII or IP addresses).",
+      "type": "object",
+      "properties": {
+        "countryCode": {
+          "type": "string",
+          "pattern": "^[A-Z]{2}$",
+          "minLength": 2,
+          "maxLength": 2,
+          "description": "Two-letter uppercase ISO country code (e.g., AR, ES, MX, US)."
+        },
+        "visits": {
+          "type": "integer",
+          "description": "Cumulative real visits recorded from this country."
+        },
+        "lastUpdated": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 64,
+          "description": "ISO-8601 timestamp of the latest visit from this country."
+        }
+      },
+      "required": [
+        "countryCode",
+        "visits",
+        "lastUpdated"
+      ]
     }
   },
   "firestore": {
@@ -240,6 +269,12 @@
         "$ref": "#/entities/UnlockMetrics"
       },
       "description": "Global unlock funnel metrics singleton document ('global') tracking pricing views and payment link clicks."
+    },
+    "/country_metrics/{countryCode}": {
+      "schema": {
+        "$ref": "#/entities/CountryMetric"
+      },
+      "description": "Aggregated visit counters keyed by 2-letter ISO country code."
     },
     "/visitors/{visitorId}": {
       "schema": {
