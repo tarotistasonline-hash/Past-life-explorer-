@@ -2002,7 +2002,11 @@ function writeUnlockCodeHashFile(plainCode: string): StoredUnlockCodeHash {
 }
 
 function getEnvPayPalUnlockCode(): string {
-  return (process.env.PAYPAL_UNLOCK_CODE || "").trim();
+  return (process.env.PAYPAL_UNLOCK_CODE || "")
+    .trim()
+    .replace(/^PAYPAL_UNLOCK_CODE\s*=\s*/i, "")
+    .replace(/^["'“”‘’]+|["'“”‘’]+$/g, "")
+    .trim();
 }
 
 function hasPayPalUnlockCodeConfigured(): boolean {
@@ -2707,7 +2711,16 @@ app.post("/api/payments/verify-unlock-code", async (req, res) => {
 // =========================================================================
 
 function getAdminPinEnv(): string {
-  return (process.env.ADMIN_PIN || "").trim();
+  const raw = (process.env.ADMIN_PIN || "")
+    .trim()
+    .replace(/^ADMIN_PIN\s*=\s*/i, "")
+    .replace(/^["'“”‘’]+|["'“”‘’]+$/g, "")
+    .trim();
+  const digitsOnly = raw.replace(/[\s-]+/g, "");
+  if (/^\d{4,12}$/.test(digitsOnly)) {
+    return digitsOnly;
+  }
+  return raw;
 }
 
 function hasAdminPinConfigured(): boolean {
@@ -2735,8 +2748,8 @@ function verifySubmittedAdminPin(candidate: string): boolean {
 }
 
 const adminPinAttempts = new Map<string, { count: number; resetAt: number }>();
-const ADMIN_PIN_MAX_ATTEMPTS = 5;
-const ADMIN_PIN_WINDOW_MS = 15 * 60 * 1000;
+const ADMIN_PIN_MAX_ATTEMPTS = 10;
+const ADMIN_PIN_WINDOW_MS = 10 * 60 * 1000;
 
 function checkAdminPinRateLimit(ip: string): boolean {
   const rec = adminPinAttempts.get(ip);
