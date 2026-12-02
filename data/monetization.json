@@ -1,11 +1,11 @@
 {
   "mpLink": "https://mpago.la/2cv7Gii",
-  "paypalLinkUsd": "https://www.paypal.me/margsaft/5",
-  "paypalLinkEur": "https://www.paypal.me/margsaft/5EUR",
-  "paypalLinkGbp": "https://www.paypal.me/margsaft/5GBP",
+  "paypalLinkUsd": "https://www.paypal.me/margsaft/2",
+  "paypalLinkEur": "https://www.paypal.me/margsaft/2EUR",
+  "paypalLinkGbp": "https://www.paypal.me/margsaft/2GBP",
   "paywallEnabled": true,
   "freeConsultationsLimit": 2,
-  "passPriceArs": "$6.000 ARS",
-  "passAmountArs": 6000,
+  "passPriceArs": "$2.500 ARS",
+  "passAmountArs": 2500,
   "autoReturnTokenHash": "6a6f46b0882972ece2b397194a7bc52d30beb724752a45853c5730e60b67a737"
 }

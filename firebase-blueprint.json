@@ -195,6 +195,37 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "UnlockMetrics": {
+      "title": "UnlockMetrics",
+      "description": "Real-time aggregate counters of visitors opening the unlock/pricing modal or clicking payment links.",
+      "type": "object",
+      "properties": {
+        "paywallOpens": {
+          "type": "integer",
+          "description": "Count of times visitors opened the unlock/pricing modal."
+        },
+        "mpClicks": {
+          "type": "integer",
+          "description": "Count of clicks on the Mercado Pago payment link."
+        },
+        "paypalClicks": {
+          "type": "integer",
+          "description": "Count of clicks on the PayPal payment link."
+        },
+        "lastUpdated": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 64,
+          "description": "ISO-8601 timestamp of the latest unlock interest event."
+        }
+      },
+      "required": [
+        "paywallOpens",
+        "mpClicks",
+        "paypalClicks",
+        "lastUpdated"
+      ]
     }
   },
   "firestore": {
@@ -203,6 +234,12 @@
         "$ref": "#/entities/PortalMetrics"
       },
       "description": "Global metrics singleton document ('global') for real-time visitor and consultation counts."
+    },
+    "/unlock_metrics/{metricId}": {
+      "schema": {
+        "$ref": "#/entities/UnlockMetrics"
+      },
+      "description": "Global unlock funnel metrics singleton document ('global') tracking pricing views and payment link clicks."
     },
     "/visitors/{visitorId}": {
       "schema": {

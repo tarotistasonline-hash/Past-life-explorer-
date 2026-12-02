@@ -441,7 +441,7 @@ export const AtmosphereControls: React.FC<AtmosphereControlsProps> = ({
             </p>
 
             {(isCreatorMode || isAdminAuthorized) ? (
-              <div className="p-3 rounded-xl bg-amber-950/40 border border-amber-500/40 text-xs text-amber-200 font-gothic space-y-2">
+              <div className="p-3 rounded-xl bg-amber-950/40 border border-amber-500/40 text-xs text-amber-200 font-gothic space-y-2.5">
                 <div className="flex items-center space-x-2 font-semibold">
                   <Shield className="w-4 h-4 text-amber-400 shrink-0" />
                   <span>
@@ -450,6 +450,34 @@ export const AtmosphereControls: React.FC<AtmosphereControlsProps> = ({
                       : "Acceso de Creador activo • Consultas ilimitadas activas"}
                   </span>
                 </div>
+
+                {/* Real Unlock Clicks Summary (visible only to creator) */}
+                <div className="p-2.5 rounded-lg bg-black/45 border border-amber-500/30 space-y-1.5">
+                  <span className="text-[10px] uppercase tracking-wider font-cinzel font-bold text-amber-300 block">
+                    Embudo de Desbloqueo (Clics Reales)
+                  </span>
+                  <div className="grid grid-cols-3 gap-1.5 text-center">
+                    <div className="p-1.5 rounded bg-purple-950/60 border border-purple-700/40">
+                      <span className="text-[9px] text-purple-300 block leading-tight">Vieron Precio</span>
+                      <span className="text-sm font-cinzel font-bold text-amber-200">
+                        {(visitsStats?.unlockStats?.paywallOpens ?? 0).toLocaleString(locale)}
+                      </span>
+                    </div>
+                    <div className="p-1.5 rounded bg-purple-950/60 border border-amber-600/40">
+                      <span className="text-[9px] text-amber-200 block leading-tight">Mercado Pago</span>
+                      <span className="text-sm font-cinzel font-bold text-amber-300">
+                        {(visitsStats?.unlockStats?.mpClicks ?? 0).toLocaleString(locale)}
+                      </span>
+                    </div>
+                    <div className="p-1.5 rounded bg-purple-950/60 border border-sky-600/40">
+                      <span className="text-[9px] text-sky-200 block leading-tight">PayPal</span>
+                      <span className="text-sm font-cinzel font-bold text-sky-300">
+                        {(visitsStats?.unlockStats?.paypalClicks ?? 0).toLocaleString(locale)}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <button
                     type="button"

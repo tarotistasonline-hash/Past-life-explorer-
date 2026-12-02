@@ -302,6 +302,10 @@ export const AdminConfigModal: React.FC<AdminConfigModalProps> = ({
   const totalConsultationsVal = visitsStats?.totalConsultations ?? 0;
   const uniqueVisitorsVal = visitsStats?.uniqueVisitorsCount ?? 0;
   const onlineVisitorsVal = visitsStats?.onlineVisitors ?? 0;
+  const paywallOpensVal = visitsStats?.unlockStats?.paywallOpens ?? 0;
+  const mpClicksVal = visitsStats?.unlockStats?.mpClicks ?? 0;
+  const paypalClicksVal = visitsStats?.unlockStats?.paypalClicks ?? 0;
+  const unlockLastUpdated = visitsStats?.unlockStats?.lastUpdated;
 
   const previewMpUrl = getEffectiveMpUrl(formCfg);
 
@@ -483,6 +487,55 @@ export const AdminConfigModal: React.FC<AdminConfigModalProps> = ({
             </div>
           </div>
 
+          {/* Unlock Funnel Metrics Card */}
+          <div className="p-3.5 rounded-2xl bg-amber-950/25 border border-amber-500/35 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] font-cinzel font-bold text-amber-200 uppercase tracking-wider">
+                Embudo de Desbloqueo (Clics Reales)
+              </span>
+              {unlockLastUpdated && (
+                <span className="text-[10px] font-mono text-amber-300/75">
+                  Último registro: {new Date(unlockLastUpdated).toLocaleString()}
+                </span>
+              )}
+            </div>
+            <div className="grid grid-cols-3 gap-2.5 text-center">
+              <div className="p-2.5 rounded-xl bg-purple-950/50 border border-purple-700/45">
+                <span className="text-[10px] text-purple-300 uppercase font-cinzel block">
+                  Abrieron Desbloqueo
+                </span>
+                <span className="text-xl font-cinzel font-bold text-amber-200 mt-0.5 block">
+                  {paywallOpensVal}
+                </span>
+                <span className="text-[9px] text-purple-300/70 font-gothic block">
+                  Vieron los precios
+                </span>
+              </div>
+              <div className="p-2.5 rounded-xl bg-amber-950/40 border border-amber-500/40">
+                <span className="text-[10px] text-amber-200 uppercase font-cinzel block">
+                  Clics Mercado Pago
+                </span>
+                <span className="text-xl font-cinzel font-bold text-amber-300 mt-0.5 block">
+                  {mpClicksVal}
+                </span>
+                <span className="text-[9px] text-amber-200/70 font-gothic block">
+                  Botón de pago AR
+                </span>
+              </div>
+              <div className="p-2.5 rounded-xl bg-sky-950/40 border border-sky-500/40">
+                <span className="text-[10px] text-sky-200 uppercase font-cinzel block">
+                  Clics PayPal
+                </span>
+                <span className="text-xl font-cinzel font-bold text-sky-300 mt-0.5 block">
+                  {paypalClicksVal}
+                </span>
+                <span className="text-[9px] text-sky-200/70 font-gothic block">
+                  Botón USD/EUR/GBP
+                </span>
+              </div>
+            </div>
+          </div>
+
           {/* Section 3: Global Monetization (Mercado Pago + Private Readings) */}
           <form
             onSubmit={handleSaveMonetization}
@@ -560,7 +613,7 @@ export const AdminConfigModal: React.FC<AdminConfigModalProps> = ({
                     type="text"
                     value={formCfg.paypalLinkUsd}
                     onChange={(e) => setFormCfg({ ...formCfg, paypalLinkUsd: e.target.value })}
-                    placeholder="https://www.paypal.me/margsaft/5"
+                    placeholder="https://www.paypal.me/margsaft/2"
                     className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950/70 border border-sky-800/60 text-[11px] text-sky-100 focus:outline-none focus:border-sky-400"
                   />
                 </div>
@@ -570,7 +623,7 @@ export const AdminConfigModal: React.FC<AdminConfigModalProps> = ({
                     type="text"
                     value={formCfg.paypalLinkEur}
                     onChange={(e) => setFormCfg({ ...formCfg, paypalLinkEur: e.target.value })}
-                    placeholder="https://www.paypal.me/margsaft/5EUR"
+                    placeholder="https://www.paypal.me/margsaft/2EUR"
                     className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950/70 border border-sky-800/60 text-[11px] text-sky-100 focus:outline-none focus:border-sky-400"
                   />
                 </div>
@@ -580,7 +633,7 @@ export const AdminConfigModal: React.FC<AdminConfigModalProps> = ({
                     type="text"
                     value={formCfg.paypalLinkGbp}
                     onChange={(e) => setFormCfg({ ...formCfg, paypalLinkGbp: e.target.value })}
-                    placeholder="https://www.paypal.me/margsaft/5GBP"
+                    placeholder="https://www.paypal.me/margsaft/2GBP"
                     className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950/70 border border-sky-800/60 text-[11px] text-sky-100 focus:outline-none focus:border-sky-400"
                   />
                 </div>
@@ -732,7 +785,7 @@ export const AdminConfigModal: React.FC<AdminConfigModalProps> = ({
                         passAmountArs: Number.isFinite(digits) && digits > 0 ? digits : 0,
                       });
                     }}
-                    placeholder="Ej: $15.000 ARS (o déjalo vacío)"
+                    placeholder="Ej: $2.500 ARS (o déjalo vacío)"
                     className="w-full px-3 py-1.5 rounded-xl bg-purple-950/60 border border-purple-800 text-xs text-purple-100 placeholder-purple-400/40 focus:outline-none focus:border-amber-400"
                   />
                 </div>

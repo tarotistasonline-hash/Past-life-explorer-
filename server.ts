@@ -86,11 +86,19 @@ app.get("/sitemap.xml", (req, res) => {
 const VISITS_DATA_DIR = path.join(process.cwd(), "data");
 const VISITS_FILE = path.join(VISITS_DATA_DIR, "visits.json");
 
+interface UnlockMetricsPayload {
+  paywallOpens: number;
+  mpClicks: number;
+  paypalClicks: number;
+  lastUpdated: string;
+}
+
 interface VisitsData {
   totalVisits: number;
   totalConsultations: number;
   dailyVisits: Record<string, number>; // "YYYY-MM-DD" -> count
   uniqueVisitors: string[]; // hashed/stored visitor IDs
+  unlockStats: UnlockMetricsPayload;
   lastUpdated: string;
 }
 
@@ -104,6 +112,12 @@ let visitsState: VisitsData = {
   totalConsultations: 0,
   dailyVisits: {},
   uniqueVisitors: [],
+  unlockStats: {
+    paywallOpens: 0,
+    mpClicks: 0,
+    paypalClicks: 0,
+    lastUpdated: new Date().toISOString(),
+  },
   lastUpdated: new Date().toISOString(),
 };
 
@@ -115,11 +129,18 @@ try {
   if (fs.existsSync(VISITS_FILE)) {
     const raw = fs.readFileSync(VISITS_FILE, "utf-8");
     const parsed = JSON.parse(raw);
+    const rawUnlock = parsed.unlockStats || {};
     visitsState = {
       totalVisits: typeof parsed.totalVisits === "number" ? parsed.totalVisits : 0,
       totalConsultations: typeof parsed.totalConsultations === "number" ? parsed.totalConsultations : 0,
       dailyVisits: parsed.dailyVisits || {},
       uniqueVisitors: Array.isArray(parsed.uniqueVisitors) ? parsed.uniqueVisitors : [],
+      unlockStats: {
+        paywallOpens: typeof rawUnlock.paywallOpens === "number" ? rawUnlock.paywallOpens : 0,
+        mpClicks: typeof rawUnlock.mpClicks === "number" ? rawUnlock.mpClicks : 0,
+        paypalClicks: typeof rawUnlock.paypalClicks === "number" ? rawUnlock.paypalClicks : 0,
+        lastUpdated: typeof rawUnlock.lastUpdated === "string" ? rawUnlock.lastUpdated : (parsed.lastUpdated || new Date().toISOString()),
+      },
       lastUpdated: parsed.lastUpdated || new Date().toISOString(),
     };
   } else {
@@ -361,9 +382,70 @@ function touchOnlineVisitor(rawVisitorId: unknown, isExcluded: boolean, leave = 
   return pruneOnlineVisitors(now);
 }
 
+async function ensureUnlockMetricsDoc(): Promise<UnlockMetricsPayload | null> {
+  if (!firestoreDb) return null;
+  const unlockRef = doc(firestoreDb, "unlock_metrics", "global");
+  const snap = await getDocFromServer(unlockRef);
+
+  if (snap.exists()) {
+    const data = snap.data();
+    return {
+      paywallOpens: Number(data.paywallOpens) || 0,
+      mpClicks: Number(data.mpClicks) || 0,
+      paypalClicks: Number(data.paypalClicks) || 0,
+      lastUpdated: typeof data.lastUpdated === "string" ? data.lastUpdated : new Date().toISOString(),
+    };
+  }
+
+  const seedPayload: UnlockMetricsPayload = {
+    paywallOpens: Math.min(200, Math.max(0, visitsState.unlockStats?.paywallOpens || 0)),
+    mpClicks: Math.min(200, Math.max(0, visitsState.unlockStats?.mpClicks || 0)),
+    paypalClicks: Math.min(200, Math.max(0, visitsState.unlockStats?.paypalClicks || 0)),
+    lastUpdated: new Date().toISOString(),
+  };
+
+  try {
+    await setDoc(unlockRef, seedPayload);
+    return seedPayload;
+  } catch (err) {
+    const retrySnap = await getDocFromServer(unlockRef);
+    if (retrySnap.exists()) {
+      const data = retrySnap.data();
+      return {
+        paywallOpens: Number(data.paywallOpens) || 0,
+        mpClicks: Number(data.mpClicks) || 0,
+        paypalClicks: Number(data.paypalClicks) || 0,
+        lastUpdated: typeof data.lastUpdated === "string" ? data.lastUpdated : new Date().toISOString(),
+      };
+    }
+    throw err;
+  }
+}
+
+async function getAuthoritativeUnlockStats(): Promise<UnlockMetricsPayload> {
+  if (firestoreDb) {
+    try {
+      const data = await ensureUnlockMetricsDoc();
+      if (data) {
+        visitsState.unlockStats = data;
+        return data;
+      }
+    } catch (e) {
+      console.warn("Firestore unlock_metrics read failed, using fallback:", e);
+    }
+  }
+  return {
+    paywallOpens: visitsState.unlockStats?.paywallOpens || 0,
+    mpClicks: visitsState.unlockStats?.mpClicks || 0,
+    paypalClicks: visitsState.unlockStats?.paypalClicks || 0,
+    lastUpdated: visitsState.unlockStats?.lastUpdated || visitsState.lastUpdated,
+  };
+}
+
 async function getAuthoritativeVisitsStats() {
   const todayKey = getTodayKey();
   const onlineVisitors = pruneOnlineVisitors();
+  const unlockStats = await getAuthoritativeUnlockStats();
   if (firestoreDb) {
     try {
       const data = await ensureMetricsDoc();
@@ -378,6 +460,7 @@ async function getAuthoritativeVisitsStats() {
           totalConsultations: data.totalConsultations,
           uniqueVisitorsCount: data.uniqueVisitorsCount,
           onlineVisitors,
+          unlockStats,
           lastUpdated: data.lastUpdated,
         };
       }
@@ -393,6 +476,7 @@ async function getAuthoritativeVisitsStats() {
     totalConsultations: visitsState.totalConsultations,
     uniqueVisitorsCount: visitsState.uniqueVisitors.length,
     onlineVisitors,
+    unlockStats,
     lastUpdated: visitsState.lastUpdated,
   };
 }
@@ -583,6 +667,82 @@ app.post("/api/visits/consultation", async (req, res) => {
   await incrementConsultation(req);
   const stats = await getAuthoritativeVisitsStats();
   return res.json(stats);
+});
+
+type UnlockClickEvent = "paywall_open" | "mp_click" | "paypal_click";
+
+async function recordUnlockClick(eventType: UnlockClickEvent, req?: express.Request) {
+  const isBot = isBotUserAgent(req?.headers?.["user-agent"]);
+  const wantsExclude = Boolean(req?.body?.isAdmin || req?.headers?.["x-admin-exclude"] === "true");
+  if (isBot || (wantsExclude && (await verifyAdminBearerToken(req)))) {
+    return await getAuthoritativeUnlockStats();
+  }
+
+  const nowIso = new Date().toISOString();
+  const fieldName =
+    eventType === "mp_click"
+      ? "mpClicks"
+      : eventType === "paypal_click"
+      ? "paypalClicks"
+      : "paywallOpens";
+
+  if (!visitsState.unlockStats) {
+    visitsState.unlockStats = { paywallOpens: 0, mpClicks: 0, paypalClicks: 0, lastUpdated: nowIso };
+  }
+  visitsState.unlockStats[fieldName] = (visitsState.unlockStats[fieldName] || 0) + 1;
+  visitsState.unlockStats.lastUpdated = nowIso;
+  saveVisitsData();
+
+  if (firestoreDb) {
+    try {
+      const db = firestoreDb;
+      await ensureUnlockMetricsDoc();
+      const updated = await runTransaction(db, async (tx) => {
+        const unlockRef = doc(db, "unlock_metrics", "global");
+        const snap = await tx.get(unlockRef);
+        if (!snap.exists()) return null;
+        const current = snap.data();
+        const nextVal = Math.trunc(Number(current[fieldName]) || 0) + 1;
+        tx.update(unlockRef, {
+          [fieldName]: nextVal,
+          lastUpdated: nowIso,
+        });
+        return {
+          paywallOpens: fieldName === "paywallOpens" ? nextVal : Number(current.paywallOpens) || 0,
+          mpClicks: fieldName === "mpClicks" ? nextVal : Number(current.mpClicks) || 0,
+          paypalClicks: fieldName === "paypalClicks" ? nextVal : Number(current.paypalClicks) || 0,
+          lastUpdated: nowIso,
+        };
+      });
+      if (updated) {
+        visitsState.unlockStats = updated;
+        saveVisitsData();
+        return updated;
+      }
+    } catch (e) {
+      console.warn("Could not increment unlock_metrics in Firestore:", e);
+    }
+  }
+
+  return visitsState.unlockStats;
+}
+
+app.post("/api/visits/unlock-click", express.text({ type: "*/*" }), async (req, res) => {
+  res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
+  let payload: any = req.body;
+  if (typeof payload === "string") {
+    try {
+      payload = JSON.parse(payload);
+    } catch {
+      payload = {};
+    }
+  }
+  req.body = payload;
+  const rawEvent = payload?.event;
+  const validEvent: UnlockClickEvent =
+    rawEvent === "mp_click" || rawEvent === "paypal_click" ? rawEvent : "paywall_open";
+  const unlockStats = await recordUnlockClick(validEvent, req);
+  return res.json({ ok: true, unlockStats });
 });
 
 // Initialize GenAI client safely
@@ -1415,6 +1575,101 @@ Write a deep, authentic, clear, inspiring Kabbalistic Life Mission reading in ${
   return res.json({ profile, reading: fallbackReading, isAiEnhanced: false });
 });
 
+// API Route 8: Dream Interpretation & Astral Vision Oracle
+function buildLocalDreamReading(dreamText: string, seekerName: string, language = "es") {
+  const isEn = language === "en";
+  const title = isEn ? "Night Astral Revelation" : "Revelación Astral Nocturna";
+  const symbolism = isEn
+    ? `Your vision containing "${dreamText.slice(0, 40)}..." points to profound subconscious shifts, an active transition in your emotional landscape, and awakening intuitive gifts.`
+    : `Tu visión onírica ("${dreamText.slice(0, 40)}...") señala profundos cambios en tu subconsciente, una transición en tu mundo emocional y el despertar de dones intuitivos.`;
+  const echo = isEn
+    ? "The astral plane reflects unexpressed desires and recent experiences asking to be integrated with wisdom and self-compassion."
+    : "El plano astral refleja deseos no expresados y vivencias recientes que piden ser integradas con sabiduría y auto-compasión.";
+  const oracle = isEn
+    ? "An unexpected synchronicity or clarity will arrive shortly, guiding you past a recent dilemma."
+    : "Una sincronicidad o claridad inesperada llegará en breve, orientándote a resolver un dilema reciente.";
+  const advice = isEn
+    ? "Hold onto your inner peace before sleeping and trust the subtle messages your soul whispers in silence."
+    : "Conserva la paz interior antes de dormir y confía en los mensajes sutiles que tu alma te susurra en silencio.";
+
+  return {
+    dreamTitle: title,
+    mainSymbolism: symbolism,
+    subconsciousEcho: echo,
+    futureOracle: oracle,
+    mysticAdvice: advice,
+    luckyOuijaWord: "LUCIDEZ",
+    isAiEnhanced: false,
+  };
+}
+
+app.post("/api/dreams/interpret", async (req, res) => {
+  incrementConsultation(req);
+  const { dreamText, seekerName = "Viajero Onírico", language = "es" } = req.body || {};
+  if (!dreamText || typeof dreamText !== "string") {
+    return res.status(400).json({ error: "Se requiere descripción del sueño" });
+  }
+
+  const fallbackReading = buildLocalDreamReading(dreamText, seekerName, language);
+  const ai = getAIClient();
+  if (!ai) {
+    return res.json({ reading: fallbackReading, isAiEnhanced: false });
+  }
+
+  try {
+    const targetLangName = getLanguageName(language);
+    const prompt = `Act as an expert master of dream analysis, psychoanalysis, and esoteric dream interpretation.
+Interpret this dream vision in ${targetLangName} for the seeker "${seekerName}":
+- Dream Description: "${dreamText}"
+
+Provide a profound, mystical, and psychologically grounded interpretation in ${targetLangName}. Respond strictly as JSON.`;
+
+    const response = await ai.models.generateContent({
+      model: "gemini-4-hydrogen",
+      contents: prompt,
+      config: {
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            dreamTitle: { type: Type.STRING },
+            mainSymbolism: { type: Type.STRING },
+            subconsciousEcho: { type: Type.STRING },
+            futureOracle: { type: Type.STRING },
+            mysticAdvice: { type: Type.STRING },
+            luckyOuijaWord: { type: Type.STRING },
+          },
+          required: [
+            "dreamTitle",
+            "mainSymbolism",
+            "subconsciousEcho",
+            "futureOracle",
+            "mysticAdvice",
+            "luckyOuijaWord",
+          ],
+        },
+      },
+    });
+
+    const jsonText = response.text?.trim();
+    if (jsonText) {
+      const parsed = JSON.parse(jsonText);
+      return res.json({
+        reading: {
+          ...fallbackReading,
+          ...parsed,
+          isAiEnhanced: true,
+        },
+        isAiEnhanced: true,
+      });
+    }
+  } catch (err) {
+    handleGeminiError("/api/dreams/interpret", err);
+  }
+
+  return res.json({ reading: fallbackReading, isAiEnhanced: false });
+});
+
 // ============================================================================
 // Automatic Payment & Instant Unlock System (Mercado Pago Only)
 // ============================================================================
@@ -1639,9 +1894,9 @@ function normalizeOrigin(rawOrigin: unknown, req: express.Request): string {
 const MONETIZATION_FILE = path.join(VISITS_DATA_DIR, "monetization.json");
 const PAYPAL_UNLOCK_HASH_FILE = path.join(VISITS_DATA_DIR, "paypal_unlock_hash.json");
 
-const DEFAULT_PAYPAL_USD_LINK = "https://www.paypal.me/margsaft/5";
-const DEFAULT_PAYPAL_EUR_LINK = "https://www.paypal.me/margsaft/5EUR";
-const DEFAULT_PAYPAL_GBP_LINK = "https://www.paypal.me/margsaft/5GBP";
+const DEFAULT_PAYPAL_USD_LINK = "https://www.paypal.me/margsaft/2";
+const DEFAULT_PAYPAL_EUR_LINK = "https://www.paypal.me/margsaft/2EUR";
+const DEFAULT_PAYPAL_GBP_LINK = "https://www.paypal.me/margsaft/2GBP";
 
 interface ServerMonetizationConfig {
   mpLink: string;
@@ -1662,8 +1917,8 @@ const DEFAULT_SERVER_MONETIZATION: ServerMonetizationConfig = {
   paypalLinkGbp: DEFAULT_PAYPAL_GBP_LINK,
   paywallEnabled: true,
   freeConsultationsLimit: 2,
-  passPriceArs: "$6.000 ARS",
-  passAmountArs: 6000,
+  passPriceArs: "$2.500 ARS",
+  passAmountArs: 2500,
   autoReturnTokenHash: "",
 };
 

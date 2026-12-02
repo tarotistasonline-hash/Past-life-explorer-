@@ -38,8 +38,21 @@ import {
   loginAdminWithPin,
   loginAdminWithBiometric,
   isBiometricSupported,
+  isAdminSession,
+  isAuthorizedAdmin,
+  getAdminAuthHeaders,
   AdminAuthCapabilities,
 } from "../lib/adminTracking";
+
+function extractPayPalAmount(rawUrl: string | undefined, fallback = "2"): string {
+  const clean = (rawUrl || "").trim();
+  if (!clean) return fallback;
+  const match = clean.match(/\/(\d+(?:[.,]\d+)?)(?:usd|eur|gbp)?(?:[/?#].*)?$/i);
+  if (match && match[1]) {
+    return match[1];
+  }
+  return fallback;
+}
 
 interface ConsultationPaywallModalProps {
   isOpen: boolean;
@@ -278,6 +291,31 @@ export const ConsultationPaywallModal: React.FC<ConsultationPaywallModalProps> =
   const [creatorAuthCaps, setCreatorAuthCaps] = useState<AdminAuthCapabilities | null>(null);
 
   const unlockedOnceRef = useRef<boolean>(false);
+  const trackedOpenRef = useRef<boolean>(false);
+
+  const trackUnlockEvent = useCallback(
+    async (eventType: "paywall_open" | "mp_click" | "paypal_click") => {
+      try {
+        const isCreator = isAuthorizedAdmin() && isAdminSession();
+        const authHeaders = isCreator ? await getAdminAuthHeaders() : {};
+        await fetch("/api/visits/unlock-click", {
+          method: "POST",
+          keepalive: true,
+          headers: {
+            "Content-Type": "application/json",
+            ...authHeaders,
+          },
+          body: JSON.stringify({
+            event: eventType,
+            isAdmin: isCreator,
+          }),
+        });
+      } catch {
+        // Non-blocking analytics call
+      }
+    },
+    []
+  );
 
   const triggerUnlockSuccess = useCallback(
     (proof: string, approvedSessionId?: string) => {
@@ -296,8 +334,13 @@ export const ConsultationPaywallModal: React.FC<ConsultationPaywallModalProps> =
 
   useEffect(() => {
     if (!isOpen) {
+      trackedOpenRef.current = false;
       clearPaywallModalHeartbeat();
       return;
+    }
+    if (!trackedOpenRef.current) {
+      trackedOpenRef.current = true;
+      trackUnlockEvent("paywall_open");
     }
     unlockedOnceRef.current = false;
     setUnlockedDone(false);
@@ -351,7 +394,7 @@ export const ConsultationPaywallModal: React.FC<ConsultationPaywallModalProps> =
       clearInterval(hbInterval);
       clearPaywallModalHeartbeat();
     };
-  }, [isOpen, pendingConsultation?.type]);
+  }, [isOpen, pendingConsultation?.type, trackUnlockEvent]);
 
   const checkSessionStatusNow = useCallback(
     async (silent = true) => {
@@ -570,10 +613,19 @@ export const ConsultationPaywallModal: React.FC<ConsultationPaywallModalProps> =
   const used = getFreeConsultationsUsed();
   const limitReached = used >= cfg.freeConsultationsLimit;
 
-  const handlePaymentClick = () => {
+  const usdUrl = normalizePayPalUrl(cfg.paypalLinkUsd, DEFAULT_PAYPAL_USD_LINK);
+  const eurUrl = normalizePayPalUrl(cfg.paypalLinkEur, DEFAULT_PAYPAL_EUR_LINK);
+  const gbpUrl = normalizePayPalUrl(cfg.paypalLinkGbp, DEFAULT_PAYPAL_GBP_LINK);
+
+  const usdAmount = extractPayPalAmount(usdUrl, "2");
+  const eurAmount = extractPayPalAmount(eurUrl, "2");
+  const gbpAmount = extractPayPalAmount(gbpUrl, "2");
+
+  const handlePaymentClick = (eventType: "mp_click" | "paypal_click") => {
     triggerHaptic(HAPTIC_PATTERNS.click);
     setAwaitingPayment(true);
     setStatusMessage("");
+    trackUnlockEvent(eventType);
   };
 
   return (
@@ -685,7 +737,7 @@ export const ConsultationPaywallModal: React.FC<ConsultationPaywallModalProps> =
                     href={mpUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    onClick={handlePaymentClick}
+                    onClick={() => handlePaymentClick("mp_click")}
                     className="w-full flex items-center justify-center space-x-2 px-4 py-3 rounded-xl bg-gradient-to-r from-amber-400 via-orange-500 to-amber-600 hover:from-amber-300 hover:via-orange-400 hover:to-amber-500 text-neutral-950 font-cinzel font-bold text-xs shadow-[0_0_20px_rgba(245,158,11,0.35)] border border-amber-200/70 transition cursor-pointer"
                   >
                     <ShieldCheck className="w-4 h-4 shrink-0" />
@@ -756,9 +808,9 @@ export const ConsultationPaywallModal: React.FC<ConsultationPaywallModalProps> =
                     <div className="flex items-center gap-1">
                       {(
                         [
-                          { id: "USD", label: "USD $5" },
-                          { id: "EUR", label: "EUR €5" },
-                          { id: "GBP", label: "GBP £5" },
+                          { id: "USD", label: `USD $${usdAmount}` },
+                          { id: "EUR", label: `EUR €${eurAmount}` },
+                          { id: "GBP", label: `GBP £${gbpAmount}` },
                         ] as const
                       ).map((cur) => (
                         <button
@@ -783,31 +835,31 @@ export const ConsultationPaywallModal: React.FC<ConsultationPaywallModalProps> =
                   <a
                     href={
                       paypalCurrency === "EUR"
-                        ? normalizePayPalUrl(cfg.paypalLinkEur, DEFAULT_PAYPAL_EUR_LINK)
+                        ? eurUrl
                         : paypalCurrency === "GBP"
-                        ? normalizePayPalUrl(cfg.paypalLinkGbp, DEFAULT_PAYPAL_GBP_LINK)
-                        : normalizePayPalUrl(cfg.paypalLinkUsd, DEFAULT_PAYPAL_USD_LINK)
+                        ? gbpUrl
+                        : usdUrl
                     }
                     target="_blank"
                     rel="noopener noreferrer"
-                    onClick={handlePaymentClick}
+                    onClick={() => handlePaymentClick("paypal_click")}
                     className="w-full flex items-center justify-center space-x-2 px-4 py-3 rounded-xl bg-gradient-to-r from-sky-400 via-blue-500 to-indigo-500 hover:from-sky-300 hover:via-blue-400 hover:to-indigo-400 text-slate-950 font-cinzel font-bold text-xs shadow-[0_0_20px_rgba(56,189,248,0.35)] border border-sky-200/80 transition cursor-pointer"
                   >
                     <ShieldCheck className="w-4 h-4 shrink-0" />
                     <span>
                       {language === "en"
-                        ? `Pay with PayPal (${paypalCurrency === "EUR" ? "€5 EUR" : paypalCurrency === "GBP" ? "£5 GBP" : "$5 USD"})`
-                        : `Pagar con PayPal (${paypalCurrency === "EUR" ? "€5 EUR" : paypalCurrency === "GBP" ? "£5 GBP" : "$5 USD"})`}
+                        ? `Pay with PayPal (${paypalCurrency === "EUR" ? `€${eurAmount} EUR` : paypalCurrency === "GBP" ? `£${gbpAmount} GBP` : `$${usdAmount} USD`})`
+                        : `Pagar con PayPal (${paypalCurrency === "EUR" ? `€${eurAmount} EUR` : paypalCurrency === "GBP" ? `£${gbpAmount} GBP` : `$${usdAmount} USD`})`}
                     </span>
                     <ExternalLink className="w-3.5 h-3.5 opacity-90 shrink-0" />
                   </a>
 
                   <p className="text-[10px] font-mono text-sky-300/75 text-center truncate">
                     {paypalCurrency === "EUR"
-                      ? normalizePayPalUrl(cfg.paypalLinkEur, DEFAULT_PAYPAL_EUR_LINK)
+                      ? eurUrl
                       : paypalCurrency === "GBP"
-                      ? normalizePayPalUrl(cfg.paypalLinkGbp, DEFAULT_PAYPAL_GBP_LINK)
-                      : normalizePayPalUrl(cfg.paypalLinkUsd, DEFAULT_PAYPAL_USD_LINK)}
+                      ? gbpUrl
+                      : usdUrl}
                   </p>
                 </div>
 

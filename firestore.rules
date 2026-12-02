@@ -59,6 +59,25 @@ service cloud.firestore {
       && data.lastUpdated is string && data.lastUpdated.size() >= 10 && data.lastUpdated.size() <= 64;
     }
 
+    function isValidUnlockMetrics(data) {
+      return data.keys().hasAll([
+        'paywallOpens',
+        'mpClicks',
+        'paypalClicks',
+        'lastUpdated'
+      ])
+      && data.keys().hasOnly([
+        'paywallOpens',
+        'mpClicks',
+        'paypalClicks',
+        'lastUpdated'
+      ])
+      && data.paywallOpens is int && data.paywallOpens >= 0
+      && data.mpClicks is int && data.mpClicks >= 0
+      && data.paypalClicks is int && data.paypalClicks >= 0
+      && data.lastUpdated is string && data.lastUpdated.size() >= 10 && data.lastUpdated.size() <= 64;
+    }
+
     function isValidUniqueVisitor(data, visitorId) {
       return data.keys().hasAll(['visitorId', 'firstSeenAt'])
         && data.keys().hasOnly(['visitorId', 'firstSeenAt'])
@@ -155,6 +174,40 @@ service cloud.firestore {
               'lastUpdated'
             ])
             && incoming().totalConsultations == existing().totalConsultations + 1
+          )
+        );
+      allow delete: if false;
+    }
+
+    // Global unlock funnel counter (strictly monotonic +1 updates only)
+    match /unlock_metrics/{metricId} {
+      allow get: if metricId == 'global';
+      allow list: if false;
+      allow create: if metricId == 'global'
+        && !exists(/databases/$(database)/documents/unlock_metrics/global)
+        && isValidUnlockMetrics(incoming())
+        && incoming().paywallOpens >= 0
+        && incoming().paywallOpens <= 200
+        && incoming().mpClicks >= 0
+        && incoming().mpClicks <= 200
+        && incoming().paypalClicks >= 0
+        && incoming().paypalClicks <= 200;
+      allow update: if metricId == 'global'
+        && isValidUnlockMetrics(incoming())
+        && (
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['paywallOpens', 'lastUpdated'])
+            && incoming().paywallOpens == existing().paywallOpens + 1
+          )
+          ||
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['mpClicks', 'lastUpdated'])
+            && incoming().mpClicks == existing().mpClicks + 1
+          )
+          ||
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['paypalClicks', 'lastUpdated'])
+            && incoming().paypalClicks == existing().paypalClicks + 1
           )
         );
       allow delete: if false;

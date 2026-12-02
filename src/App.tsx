@@ -11,12 +11,13 @@ import { AtmosphereControls } from "./components/AtmosphereControls";
 import { DailyTarotCard } from "./components/DailyTarotCard";
 import { NatalChartSection, NatalRequestPayload } from "./components/NatalChartSection";
 import { KabbalahMissionSection } from "./components/KabbalahMissionSection";
+import { DreamInterpretationPanel } from "./components/DreamInterpretationPanel";
 import { CrystalBallLoader } from "./components/CrystalBallLoader";
 import { StarfieldBackground } from "./components/StarfieldBackground";
 import { OfflineIndicator } from "./components/OfflineIndicator";
 import { savePastLifeToGrimorio } from "./lib/grimorioStorage";
 import { useLanguage } from "./context/LanguageContext";
-import { ShieldAlert, Eye, Sparkles, Radio, Compass, Globe, Lock, Orbit, Antenna, Hand, ScanFace, PenTool, ArrowUpRight, ExternalLink } from "lucide-react";
+import { ShieldAlert, Eye, Sparkles, Radio, Compass, Globe, Lock, Orbit, Antenna, Hand, ScanFace, PenTool, CloudMoon, ArrowUpRight, ExternalLink } from "lucide-react";
 import { PortalModuleModal, PortalPanelId } from "./components/PortalModuleModal";
 import { audio } from "./lib/audio";
 import { isAdminSession, getAdminAuthHeaders, isAuthorizedAdmin, subscribeAdminAuth } from "./lib/adminTracking";
@@ -897,6 +898,20 @@ export default function App() {
           <span>Kabalah</span>
         </button>
 
+        <button
+          type="button"
+          onClick={() => setActivePortalPanel("DREAMS")}
+          className={`min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-cinzel font-semibold transition flex items-center space-x-1.5 cursor-pointer whitespace-nowrap shrink-0 border ${
+            activePortalPanel === "DREAMS"
+              ? "bg-indigo-950/85 text-indigo-100 border-indigo-400/75 shadow-[0_0_15px_rgba(99,102,241,0.35)]"
+              : "text-indigo-300 hover:text-indigo-100 hover:bg-indigo-950/40 border-indigo-500/35"
+          }`}
+          title="Significado de los Sueños"
+        >
+          <CloudMoon className="w-3.5 h-3.5 text-indigo-300" />
+          <span>Sueños</span>
+        </button>
+
         <a
           href="https://ais-pre-ze5luqq3teeexqfxj2s7rp-172786148761.us-east1.run.app/"
           target="_blank"
@@ -1035,11 +1050,13 @@ export default function App() {
             language === "en"
               ? {
                   heading: "Other Portal Panels",
-                  sub: "Open Tarot, Natal Chart, Kabalah, Your Hands Tell Much, Facial Traits, Interstellar Receiver, or Handwriting in its own panel to keep the screen compact.",
+                  sub: "Open Tarot, Natal Chart, Kabalah, Dream Interpretation, Your Hands Tell Much, Facial Traits, Interstellar Receiver, or Handwriting in its own panel.",
                   tarotDesc: "Daily arcana, 3-card karmic spread, and 22 voice-guided cards.",
                   natalDesc: "Planetary wheel, Sun, Moon, Ascendant, voice, and PDF export.",
                   cabalaTitle: "Kabalah",
                   cabalaDesc: "Tree of Life, natal Sephira, Gematria, and spiritual Tikkun.",
+                  dreamsTitle: "Dream Interpretation",
+                  dreamsDesc: "Decode your night visions, archetypes, and astral messages.",
                   quirologiaTitle: "Your Hands Tell Much",
                   quirologiaDesc: "Hand reading, astral lines and planetary mounts.",
                   rasgosTitle: "Your Features Express",
@@ -1052,11 +1069,13 @@ export default function App() {
               : language === "pt"
               ? {
                   heading: "Outros Painéis do Portal",
-                  sub: "Abra Tarot, Mapa Astral, Kabalah, Suas Mãos Dizem Muito, Traços, Receptor Interestelar ou Letra em seu próprio painel para manter a tela compacta.",
+                  sub: "Abra Tarot, Mapa Astral, Kabalah, Significado dos Sonhos, Suas Mãos Dizem Muito, Traços, Receptor Interestelar ou Letra em seu próprio painel.",
                   tarotDesc: "Arcano do dia, tiragem de 3 cartas e 22 arcanos com voz.",
-                  natalDesc: "Roda planetária, Sol, Lua, Ascendente, voz e PDF.",
+                  natalDesc: "Roda planetária, Sol, Luna, Ascendente, voz e PDF.",
                   cabalaTitle: "Kabalah",
                   cabalaDesc: "Árvore da Vida, Sefirá natal, Gematria e Tikkun.",
+                  dreamsTitle: "Significado dos Sonhos",
+                  dreamsDesc: "Decodifique suas visões noturnas e mensagens do plano astral.",
                   quirologiaTitle: "Suas mãos dizem muito",
                   quirologiaDesc: "Leitura de mãos, linhas astrais e montes planetários.",
                   rasgosTitle: "Seus traços expressam",
@@ -1069,11 +1088,13 @@ export default function App() {
               : language === "fr"
               ? {
                   heading: "Autres Panneaux du Portail",
-                  sub: "Ouvrez Tarot, Thème Natal, Kabalah, Vos Mains en Disent Long, Traits, Récepteur Interstellaire ou Écriture dans un panneau dédié.",
+                  sub: "Ouvrez Tarot, Thème Natal, Kabalah, Interprétation des Rêves, Vos Mains en Disent Long, Traits, Récepteur Interstellaire ou Écriture.",
                   tarotDesc: "Arcane du jour, tirage à 3 cartes et 22 arcanes avec voix.",
                   natalDesc: "Roue planétaire, Soleil, Lune, Ascendant, voix et PDF.",
                   cabalaTitle: "Kabalah",
                   cabalaDesc: "Arbre de Vie, Sephira natale, Guématrie et Tikkoun.",
+                  dreamsTitle: "Interprétation des Rêves",
+                  dreamsDesc: "Décodez vos visions nocturnes et messages du plan astral.",
                   quirologiaTitle: "Vos mains en disent long",
                   quirologiaDesc: "Lecture des mains, lignes astrales et monts planétaires.",
                   rasgosTitle: "Vos traits expriment",
@@ -1086,11 +1107,13 @@ export default function App() {
               : language === "it"
               ? {
                   heading: "Altri Pannelli del Portale",
-                  sub: "Apri Tarocchi, Tema Natale, Kabalah, Le Tue Mani Dicono Molto, Tratti, Ricevitore Interstellare o Scrittura in un pannello dedicato.",
+                  sub: "Apri Tarocchi, Tema Natale, Kabalah, Significato dei Sogni, Le Tue Mani Dicono Molto, Tratti, Ricevitore Interstellare o Scrittura.",
                   tarotDesc: "Arcano del giorno, stesa a 3 carte e 22 arcani con voce.",
                   natalDesc: "Ruota planetaria, Sole, Luna, Ascendente, voce e PDF.",
                   cabalaTitle: "Kabalah",
                   cabalaDesc: "Albero della Vita, Sefira natale, Gematria e Tikkun.",
+                  dreamsTitle: "Significato dei Sogni",
+                  dreamsDesc: "Decodifica le tue visioni notturne e messaggi astrali.",
                   quirologiaTitle: "Le tue mani dicono molto",
                   quirologiaDesc: "Lettura della mano, linee astrali e monti planetari.",
                   rasgosTitle: "I tuoi tratti esprimono",
@@ -1103,11 +1126,13 @@ export default function App() {
               : language === "de"
               ? {
                   heading: "Weitere Portal-Panels",
-                  sub: "Öffne Tarot, Geburtshoroskop, Kabalah, Deine Hände Sagen Viel, Züge, Interstellarer Empfänger oder Handschrift im eigenen Panel.",
+                  sub: "Öffne Tarot, Geburtshoroskop, Kabalah, Traumdeutung, Deine Hände Sagen Viel, Züge, Interstellarer Empfänger oder Handschrift.",
                   tarotDesc: "Tagesarkana, 3-Karten-Legung und 22 Arkana mit Stimme.",
                   natalDesc: "Planetenrad, Sonne, Mond, Aszendent, Stimme und PDF.",
                   cabalaTitle: "Kabalah",
                   cabalaDesc: "Lebensbaum, Geburts-Sephira, Gematrie und Tikkun.",
+                  dreamsTitle: "Traumdeutung",
+                  dreamsDesc: "Entschlüssele deine nächtlichen Visionen und astralischen Botschaften.",
                   quirologiaTitle: "Deine Hände sagen viel",
                   quirologiaDesc: "Handlesen, astrale Linien und Planetenberge.",
                   rasgosTitle: "Deine Züge drücken aus",
@@ -1119,11 +1144,13 @@ export default function App() {
                 }
               : {
                   heading: "Otros Paneles del Portal",
-                  sub: "Abre Tarot, Carta Natal, Kabalah, Tus manos dicen mucho, Tu rostro dice más aún, Receptor Interestelar o Tu letra te delata en su propio panel para mantener la pantalla compacta.",
+                  sub: "Abre Tarot, Carta Natal, Kabalah, Significado de los Sueños, Tus manos dicen mucho, Tu rostro dice más aún, Receptor Interestelar o Tu letra te delata.",
                   tarotDesc: "Arcano del día, tirada de 3 cartas y 22 arcanos con voz.",
                   natalDesc: "Rueda planetaria, Sol, Luna, Ascendente y PDF.",
                   cabalaTitle: "Kabalah",
                   cabalaDesc: "Árbol de la Vida, Sefirá natal, Gematría y Tikkún.",
+                  dreamsTitle: "Significado de los Sueños",
+                  dreamsDesc: "Decodifica tus visiones nocturnas, arquetipos y mensajes del astral.",
                   quirologiaTitle: "Tus manos dicen mucho",
                   quirologiaDesc: "Lectura de manos, líneas astrales y montes planetarios.",
                   rasgosTitle: "Tu rostro dice más aún",
@@ -1202,6 +1229,25 @@ export default function App() {
                     </div>
                     <p className="text-xs font-gothic text-emerald-100/80 mt-0.5 leading-snug">
                       {launcherCopy.cabalaDesc}
+                    </p>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActivePortalPanel("DREAMS")}
+                  className="group text-left p-4 rounded-2xl bg-[#0e0821]/95 hover:bg-[#160d33] border-2 border-indigo-400/80 hover:border-indigo-300 transition cursor-pointer flex flex-col justify-between gap-3 shadow-[0_0_25px_rgba(99,102,241,0.25)] hover:shadow-[0_0_35px_rgba(99,102,241,0.4)]"
+                >
+                  <div className="flex items-center justify-between">
+                    <CloudMoon className="w-5 h-5 text-indigo-300" />
+                    <ArrowUpRight className="w-4 h-4 text-indigo-300 group-hover:text-white transition" />
+                  </div>
+                  <div>
+                    <div className="font-cinzel font-bold text-sm text-indigo-200">
+                      {launcherCopy.dreamsTitle || "Significado de los Sueños"}
+                    </div>
+                    <p className="text-xs font-gothic text-indigo-100/80 mt-0.5 leading-snug">
+                      {launcherCopy.dreamsDesc || "Decodifica tus visiones nocturnas y mensajes del plano astral."}
                     </p>
                   </div>
                 </button>
@@ -1358,6 +1404,24 @@ export default function App() {
               incrementFreeConsultationsUsed();
               setAllowanceTick((v) => v + 1);
             }}
+          />
+        )}
+
+        {activePortalPanel === "DREAMS" && (
+          <DreamInterpretationPanel
+            onSendToOuija={handleSendNatalToOuija}
+            isPaywallEnabled={monetizationCfg.paywallEnabled}
+            freeLimit={monetizationCfg.freeConsultationsLimit}
+            remainingFree={remainingFree}
+            isPassUnlocked={isPassUnlocked}
+            isCreatorUnlimited={isCreatorOrAdmin}
+            onOpenPaywall={() => setIsPaywallOpen(true)}
+            onConsumeFreeConsultation={() => {
+              incrementFreeConsultationsUsed();
+              setAllowanceTick((v) => v + 1);
+            }}
+            mpLink={getEffectiveMpUrl(monetizationCfg)}
+            passPriceArs={monetizationCfg.passPriceArs}
           />
         )}
 

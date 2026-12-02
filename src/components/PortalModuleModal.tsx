@@ -1,8 +1,8 @@
 import React, { useEffect } from "react";
-import { X, Sparkles, Orbit, Compass, Antenna, Hand, ScanFace, PenTool, ArrowLeft } from "lucide-react";
+import { X, Sparkles, Orbit, Compass, Antenna, Hand, ScanFace, PenTool, CloudMoon, ArrowLeft } from "lucide-react";
 import { useLanguage } from "../context/LanguageContext";
 
-export type PortalPanelId = "TAROT" | "NATAL" | "CABALA" | "ANTENA" | "QUIROLOGIA" | "RASGOS" | "LETRA";
+export type PortalPanelId = "TAROT" | "NATAL" | "CABALA" | "DREAMS" | "ANTENA" | "QUIROLOGIA" | "RASGOS" | "LETRA";
 
 interface PortalModuleModalProps {
   activePanel: PortalPanelId | null;
@@ -17,6 +17,7 @@ const MODAL_TITLES: Record<
     TAROT: string;
     NATAL: string;
     CABALA: string;
+    DREAMS: string;
     ANTENA: string;
     QUIROLOGIA: string;
     RASGOS: string;
@@ -29,6 +30,7 @@ const MODAL_TITLES: Record<
     TAROT: "Tarot & Arcanos",
     NATAL: "Carta Natal",
     CABALA: "Kabalah",
+    DREAMS: "Significado de los Sueños",
     ANTENA: "Receptor Interestelar",
     QUIROLOGIA: "Tus manos dicen mucho",
     RASGOS: "Tu rostro dice más aún",
@@ -40,6 +42,7 @@ const MODAL_TITLES: Record<
     TAROT: "Tarot & Arcana",
     NATAL: "Natal Chart",
     CABALA: "Kabalah",
+    DREAMS: "Dream Interpretation",
     ANTENA: "Interstellar Receiver",
     QUIROLOGIA: "Your Hands Tell Much",
     RASGOS: "Your Features Express",
@@ -51,6 +54,7 @@ const MODAL_TITLES: Record<
     TAROT: "Tarot & Arcanos",
     NATAL: "Mapa Natal",
     CABALA: "Kabalah",
+    DREAMS: "Significado dos Sonhos",
     ANTENA: "Receptor Interestelar",
     QUIROLOGIA: "Suas mãos dizem muito",
     RASGOS: "Seus traços expressam",
@@ -62,6 +66,7 @@ const MODAL_TITLES: Record<
     TAROT: "Tarot & Arcanes",
     NATAL: "Thème Natal",
     CABALA: "Kabalah",
+    DREAMS: "Interprétation des Rêves",
     ANTENA: "Récepteur Interstellaire",
     QUIROLOGIA: "Vos mains en disent long",
     RASGOS: "Vos traits expriment",
@@ -73,6 +78,7 @@ const MODAL_TITLES: Record<
     TAROT: "Tarocchi & Arcani",
     NATAL: "Tema Natale",
     CABALA: "Kabalah",
+    DREAMS: "Significato dei Sogni",
     ANTENA: "Ricevitore Interstellare",
     QUIROLOGIA: "Le tue mani dicono molto",
     RASGOS: "I tuoi tratti esprimono",
@@ -84,6 +90,7 @@ const MODAL_TITLES: Record<
     TAROT: "Tarot & Arkana",
     NATAL: "Geburtshoroskop",
     CABALA: "Kabalah",
+    DREAMS: "Traumdeutung",
     ANTENA: "Interstellarer Empfänger",
     QUIROLOGIA: "Deine Hände sagen viel",
     RASGOS: "Deine Züge drücken aus",
@@ -150,6 +157,13 @@ export const PortalModuleModal: React.FC<PortalModuleModalProps> = ({
       icon: <Compass className="w-3.5 h-3.5 text-emerald-300" />,
       activeClass: "bg-emerald-950/85 text-emerald-100 border-emerald-400/75 shadow-md",
       inactiveClass: "text-emerald-300/85 hover:text-emerald-100 border-emerald-500/25 hover:bg-emerald-950/40",
+    },
+    {
+      id: "DREAMS",
+      label: copy.DREAMS,
+      icon: <CloudMoon className="w-3.5 h-3.5 text-indigo-300" />,
+      activeClass: "bg-indigo-950/85 text-indigo-100 border-indigo-400/75 shadow-md",
+      inactiveClass: "text-indigo-300/85 hover:text-indigo-100 border-indigo-500/25 hover:bg-indigo-950/40",
     },
     {
       id: "QUIROLOGIA",

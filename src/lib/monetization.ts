@@ -3,9 +3,9 @@ import { getAdminAuthHeaders } from "./adminTracking";
 
 export const DEFAULT_MP_LINK = "https://mpago.la/2cv7Gii";
 
-export const DEFAULT_PAYPAL_USD_LINK = "https://www.paypal.me/margsaft/5";
-export const DEFAULT_PAYPAL_EUR_LINK = "https://www.paypal.me/margsaft/5EUR";
-export const DEFAULT_PAYPAL_GBP_LINK = "https://www.paypal.me/margsaft/5GBP";
+export const DEFAULT_PAYPAL_USD_LINK = "https://www.paypal.me/margsaft/2";
+export const DEFAULT_PAYPAL_EUR_LINK = "https://www.paypal.me/margsaft/2EUR";
+export const DEFAULT_PAYPAL_GBP_LINK = "https://www.paypal.me/margsaft/2GBP";
 
 export interface MonetizationConfig {
   mpLink: string;
@@ -26,8 +26,8 @@ export const DEFAULT_MONETIZATION_CONFIG: MonetizationConfig = {
   paypalLinkGbp: DEFAULT_PAYPAL_GBP_LINK,
   paywallEnabled: true,
   freeConsultationsLimit: 2,
-  passPriceArs: "$8.000 ARS",
-  passAmountArs: 8000,
+  passPriceArs: "$2.500 ARS",
+  passAmountArs: 2500,
   autoReturnTokenHash: "",
 };
 

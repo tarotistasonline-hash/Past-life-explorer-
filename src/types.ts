@@ -37,12 +37,20 @@ export interface LetterCoord {
 
 export type BoardMode = "IDLE" | "SPELLING" | "REVEALED" | "MANUAL";
 
+export interface UnlockStats {
+  paywallOpens: number;
+  mpClicks: number;
+  paypalClicks: number;
+  lastUpdated?: string;
+}
+
 export interface VisitsStats {
   totalVisits: number;
   todayVisits: number;
   totalConsultations: number;
   uniqueVisitorsCount: number;
   onlineVisitors?: number;
+  unlockStats?: UnlockStats;
   lastUpdated?: string;
 }
 
